@@ -2121,6 +2121,7 @@
   /** hide_apps in config.properties: left out of the shelf, All Apps and the picks, by id or name (part of it). */
   var HIDE = (CONFIG.hideApps || []).map(function (s) { return s.toLowerCase(); });
   function hidden(app) {
+    if (typeof HiddenApps !== 'undefined' && HiddenApps && HiddenApps.isHidden(app, HIDE)) return true;
     var id = (app.id || '').toLowerCase(), title = (app.title || '').toLowerCase();
     for (var i = 0; i < HIDE.length; i++) if (id.indexOf(HIDE[i]) >= 0 || title.indexOf(HIDE[i]) >= 0) return true;
     return false;

@@ -77,6 +77,8 @@ function television(tv) {
     clearInterval: function (id) { delete timers[id]; }
   };
   sandbox.window.document = document;
+  var homeCode = fs.readFileSync(path.join(__dirname, '..', 'web', 'samsung-home.js'), 'utf8');
+  vm.runInNewContext(homeCode, sandbox, {filename: 'web/samsung-home.js'});
   var code = fs.readFileSync(path.join(__dirname, '..', 'web', 'tv.js'), 'utf8');
   vm.runInNewContext(code, sandbox, {filename: 'web/tv.js'});
 

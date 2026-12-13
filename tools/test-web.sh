@@ -11,5 +11,7 @@ node tests/WebosAppListTest.js
 node tests/WebInputsTest.js
 node tests/WebKidsTest.js
 node tests/WebHomeButtonTest.js
+node tests/SamsungHomeModuleTest.js
+node tests/WebHiddenAppsTest.js
 node tests/WebHubTest.js
 node tests/WebTitleLinkTest.js

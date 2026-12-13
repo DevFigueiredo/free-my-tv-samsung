@@ -27,6 +27,8 @@ function tv(kind, config, refuses) {
     clearInterval: function () { out.timers--; },
     setInterval: function () { out.timers++; return 1; }
   };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'samsung-home.js'), 'utf8'), sandbox,
+      {filename: 'web/samsung-home.js'});
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'web', 'tv.js'), 'utf8') + '\nthis.TV = TV;', sandbox,
       {filename: 'web/tv.js'});
   out.TV = sandbox.TV;

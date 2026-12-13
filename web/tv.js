@@ -302,6 +302,8 @@ var TV = (function () {
         // The built-in Netflix stays only when the store's Netflix isn't installed.
         var store = out.some(function (x) { return /\.Netflix$/.test(x.id); });
         if (store) out = out.filter(function (x) { return x.id.indexOf('org.tizen.netflix') !== 0; });
+        var hiddenMod = typeof HiddenApps !== 'undefined' ? HiddenApps : (window.HiddenApps || null);
+        if (hiddenMod && typeof hiddenMod.filter === 'function') out = hiddenMod.filter(out);
         // Smart Hub keeps its own order, which isn't readable: the same alphabetical order as All Apps elsewhere.
         out.sort(function (x, y) { var a = x.title.toLowerCase(), b = y.title.toLowerCase(); return a < b ? -1 : a > b ? 1 : 0; });
         done(out);
@@ -667,149 +669,18 @@ var TV = (function () {
 
   // MARK: - Home, back here (Samsung)
 
-  /*
-   * Samsung's Home button always opens Smart Hub, and no app may take it (registerKey refuses it). With Home Settings >
-   * Home button > Free My TV, while an app opened from here is in front, the TV's own server on port 8001 is asked once
-   * a second whether it still shows it (GET /api/v2/applications/<id> answers {running, visible}); once it doesn't
-   * (Home, or the app closed), or once Smart Hub's own view starts (homeUp), Free My TV comes to the front again. Home
-   * pressed in Free My TV itself still opens Smart Hub, and nothing is asked while no app opened from here is in front.
-   */
-  var back = {timer: null, ids: [], seen: false, away: false, asks: 0, waits: 0, gone: 0, asking: false, on: false};
   // Only a build made with samsung_home_button=true has the manifest for it (tizen/build.py); not Tizen 2.
-  var canReturn = samsung && !tizen2 && (window.CONFIG || {}).homeButton === true;
+  var homeMod = typeof SamsungHome !== 'undefined' ? SamsungHome : (window.SamsungHome || null);
+  var canReturn = samsung && !tizen2 && (window.CONFIG || {}).homeButton === true && !!homeMod && typeof homeMod.create === 'function';
+  var homeWatcher = canReturn ? homeMod.create({selfId: self, supported: true, now: (window.CONFIG || {}).homeNow}) : null;
 
-  // The server answers by an app's Smart Hub number (YouTube's 111299001912), which the app's own APIs never tell. By its
-  // Tizen id it answers too, but for some apps (YouTube, which runs as com.samsung.tv.cobalt-yt) it says "not visible"
-  // even in front, and the built-in ones it doesn't know at all: the number goes first where it's known. `0 vd_applist`
-  // over SDB lists every app's (app_id).
-  var HUB_IDS = {
-    'org.tizen.netflix-app': '3201907018807', 'org.tizen.primevideo': '3201910019365', 'com.samsung.tv.aria-video': '3201807016597',
-    'org.tizen.globoplayapp': '3202007021424', '9Ur5IzDKqV.TizenYouTube': '111299001912', 'MCmYXNxgcu.DisneyPlus': '3201901017640',
-    'rJeHak5zRg.Spotify': '3201606009684', 'GHI3a0zMSx.XboxGamePass': '3202203026799', 'IkWsFHtOY9.Stremio': '3202306031311',
-    'OGLLvqej7u.CrunchyrollWebApp': '3202302030097', '5b8c3eb16b.BeamCTVDev': '3202301029760',
-    'DqEoaplKlw.bbchybrid': '3201601007670', 'OEvCiupaFR.ITVHub': '121299000089', 'OCaxbgg9v6.chfourctv': '111299002148'
-  };
+  function stopWatch(reason) { if (homeWatcher) homeWatcher.stop(reason); }
+  function watchBack(id) { if (homeWatcher) homeWatcher.watch(id); }
 
-  function stopWatch() {
-    if (back.timer) clearInterval(back.timer);
-    back.timer = null;
-  }
-
-  /** done(true | false) for the first of ids the server knows, done(null) if it knows none, done(undefined) if no answer. */
-  function visible(ids, done) {
-    var i = 0;
-    function next() {
-      if (i >= ids.length) { done(null); return; }
-      var x = new XMLHttpRequest(), over = false, id = ids[i++];
-      x.open('GET', 'http://127.0.0.1:8001/api/v2/applications/' + encodeURIComponent(id), true);
-      x.timeout = 1500;
-      x.onreadystatechange = function () {
-        if (x.readyState !== 4 || over) return;
-        over = true;
-        var r = null;
-        try { r = JSON.parse(x.responseText); } catch (e) {}
-        if (x.status === 200 && r && typeof r.visible === 'boolean') { ids.length = 0; ids.push(id); done(r.visible); }
-        else if (x.status === 401 || x.status === 403) {
-          // Refused, not unknown: a 2017 Tizen 3 set answers 401 from the network (#560). No other id fares better.
-          try { console.warn('Home button: port 8001 answered ' + x.status + ' for ' + id); } catch (e) {}
-          done(null);
-        }
-        else next();   // that id unknown there: the next one
-      };
-      x.ontimeout = x.onerror = function () { if (!over) { over = true; done(undefined); } };   // asked again next time
-      x.send();
-    }
-    next();
-  }
-
-  /** Brings Free My TV to the front. As an app control (the manifest's reload="disable"), the page isn't loaded again. */
-  function comeBack() {
-    function launch() { try { window.tizen.application.launch(self); } catch (e) {} }
-    try {
-      var control = new window.tizen.ApplicationControl('http://tizen.org/appcontrol/operation/default', null, null, null, []);
-      window.tizen.application.launchAppControl(control, self, null, launch);
-    } catch (e) {
-      launch();
-    }
-  }
-
-  /*
-   * Smart Hub, as a running app. Measured on a 2024 QN55S90DAGXZD (Tizen 9.0): pressing Home starts
-   * `com.samsung.tv.homeupdateview`, which ends again a few seconds later. It went up at every Home press and at no
-   * other moment, so its start is a second way to know Home was pressed, next to the server's `visible`, and the only
-   * one for apps the server never calls visible: on a 2024 QN85CD it says so of every app installed in Developer Mode
-   * (Nuvio from TizenBrew, and Free My TV itself), in front or not. Not a documented name: where it's missing, or the
-   * list can't be read, only the server counts.
-   */
-  var HOME_VIEW = 'com.samsung.tv.homeupdateview';
-
-  /** done(true | false) whether Smart Hub's view runs, done(null) if the list can't be read. */
-  function homeUp(done) {
-    try {
-      window.tizen.application.getAppsContext(function (contexts) {
-        for (var i = 0; i < contexts.length; i++) {
-          if (contexts[i].appId === HOME_VIEW) { done(true); return; }
-        }
-        done(false);
-      }, function () { done(null); });
-    } catch (e) { done(null); }
-  }
-
-  function watchBack(id) {
-    stopWatch();
-    if (!back.on || !id) return;
-    back.ids = HUB_IDS[id] ? [HUB_IDS[id]] : [id];
-    back.seen = false;
-    back.away = false;
-    back.asks = 0;
-    back.waits = 0;
-    back.gone = 0;
-    back.asking = false;
-    back.wasUp = null;
-    back.homeAsking = false;
-
-    /*
-     * One question, and the confirmation right behind it. A hidden page's timers are held to once a second (Chromium
-     * throttles them; the 400 ms below only holds while the page shows), but an XMLHttpRequest's callback isn't: asking
-     * again from inside it answers in about 30 ms. It matters, because for some apps the server says "not visible" for
-     * a single second and then says "visible" again while they draw on behind Smart Hub (HBO Max and Disney+ on a 2024
-     * Tizen 9 TV): a confirmation that waits for the next second misses that window and the home screen never comes
-     * back. Still two readings, so one stray "not visible" in the middle of a film doesn't bring it over.
-     */
-    function ask() {
-      if (!back.timer || back.asking) return;
-      // It never showed (50 questions): the server is left alone. Smart Hub's view is still watched, if it can be.
-      if (!back.seen && back.asks >= 50) { if (back.wasUp === null) stopWatch(); return; }
-      back.asks++;
-      back.asking = true;
-      visible(back.ids, function (on) {
-        back.asking = false;
-        if (!back.timer) return;
-        if (on === null) { stopWatch(); return; }   // the server doesn't know it: left alone
-        if (on === true) { back.seen = true; back.gone = 0; return; }
-        if (on === false && back.seen && document.hidden) {
-          if (++back.gone >= 2) { stopWatch(); comeBack(); return; }
-          ask();   // now, not next second: the window can be that short
-        }
-      });
-    }
-
-    back.timer = setInterval(function () {
-      // Back here, or the app never came to the front (20 s): nothing to watch. Until then it may still be opening.
-      if (!document.hidden) { if (back.away || ++back.waits > 50) stopWatch(); return; }
-      back.away = true;
-      // Smart Hub going up says Home was pressed even when the server keeps calling the app visible, or never did.
-      if (!back.homeAsking) {
-        back.homeAsking = true;
-        homeUp(function (up) {
-          back.homeAsking = false;
-          if (!back.timer || up === null) return;
-          if (up === true && back.wasUp === false && document.hidden) { stopWatch(); comeBack(); return; }
-          back.wasUp = up;   // only its start counts, so one already up when the app opened is left alone
-        });
-      }
-      ask();
-    }, 400);
+  if (homeWatcher && typeof document !== 'undefined' && document && document.addEventListener) {
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) homeWatcher.onVisible();
+    });
   }
 
   // MARK: - The TV, whichever it is
@@ -835,14 +706,15 @@ var TV = (function () {
 
     /** Samsung: Home pressed in an app opened from here can bring Free My TV back (Home Settings > Home button). */
     canReturnHome: canReturn,
-    returnHome: function (on) { back.on = canReturn && !!on; if (!back.on) stopWatch(); },
+    returnHome: function (on) { if (homeWatcher) homeWatcher.setEnabled(on); },
+    homeButtonDiagnostics: function () { return homeWatcher ? homeWatcher.diagnostics() : null; },
 
     /** Samsung, a build made with samsung_hub_shortcut=true: the drawer has a Smart Hub button. */
     canOpenHub: samsung && (window.CONFIG || {}).smartHub === true,
     /** Opens Samsung's own home screen; done(ok). Never watched for the Home button (watchBack): Free My TV would come
      *  back over whatever the person opens from Smart Hub. */
     smartHub: function (done) {
-      stopWatch();
+      stopWatch('smart-hub');
       if (samsung) samsungLaunch(SAMSUNG_HUB, done);
       else if (done) done(false);
     },
@@ -906,7 +778,7 @@ var TV = (function () {
     /** Opens an app (or an input); done(ok). */
     launch: function (id, params, done) {
       if (samsung) {
-        stopWatch();
+        stopWatch('launch');
         if (id.indexOf('source:') === 0) samsungSource(id, done);
         else {
           var opened = function (ok) { if (ok) watchBack(id); if (done) done(ok); };
