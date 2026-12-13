@@ -421,5 +421,47 @@ function hasEvent(diag, eventName) {
   expect(recovered.back.length, 1, '8e. normal Home return works after recovery');
 })();
 
+// 9. Home lock mode (samsung_home_lock=true): pressing HOME on Free My TV returns unless intentional exit.
+(function () {
+  var t = loadTv({config: {homeButton: true, homeLock: true, smartHub: true}});
+  var notices = 0;
+  t.TV.onHomeLockReturn(function () { notices++; });
+  t.TV.returnHome(true);
+
+  // 9a. Pressing HOME while on Free My TV hides the page unexpectedly -> returns immediately (no hidden-tab timer throttle).
+  t.setHidden(true);
+  t.emit('visibilitychange');
+  expect(t.back.length, 1, '9a. returns immediately when HOME pressed on Free My TV');
+  expect(hasEvent(t.TV.homeButtonDiagnostics(), 'self-hidden'), true, '9b. logs self-hidden');
+  t.setHidden(false);
+  t.emit('visibilitychange');
+  expect(notices, 1, '9c. onHomeLockReturn notice fires once when Free My TV becomes visible again');
+
+  // 9d. Explicit Smart Hub button in the drawer stays on Smart Hub (intentional exit).
+  t.TV.smartHub(function () {});
+  t.setHidden(true);
+  t.emit('visibilitychange');
+  t.run(3000);
+  expect(t.back.length, 1, '9d. explicit Smart Hub button does NOT pull Free My TV back');
+  expect(notices, 1, '9d2. intentional exit does not fire notice');
+
+  // 9e. Pressing BACK on Free My TV root screen stays on Free My TV (does NOT hide to Smart Hub) and shows notice.
+  t.setHidden(false);
+  t.emit('visibilitychange');
+  t.TV.back();
+  expect(t.hiddenCalls, 0, '9e. TV.back() does not hide Free My TV when homeLock is active');
+  expect(notices, 2, '9e2. TV.back() fires onHomeLockReturn notice');
+  expect(hasEvent(t.TV.homeButtonDiagnostics(), 'back-blocked'), true, '9e3. logs back-blocked');
+
+  // 9f. Turning Home button OFF in Home Settings disables homeLock and restores normal BACK hide().
+  t.TV.returnHome(false);
+  t.TV.back();
+  expect(t.hiddenCalls, 1, '9f. TV.back() hides normally once Home button is turned OFF');
+  t.setHidden(true);
+  t.emit('visibilitychange');
+  t.run(8000);
+  expect(t.back.length, 1, '9g. turning Home button OFF disables homeLock pullback');
+})();
+
 if (failures) process.exit(1);
 console.log('SamsungHomeModuleTest: all checks passed.');

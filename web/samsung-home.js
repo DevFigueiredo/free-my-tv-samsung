@@ -60,10 +60,15 @@ var SamsungHome = (function () {
     var opts = options || {};
     var selfId = opts.selfId || '';
     var supported = !!opts.supported;
+    var lockHome = !!opts.lockHome;
     var nowFn = typeof opts.now === 'function' ? opts.now : function () { return Date.now(); };
 
     var back = {
       timer: null,
+      selfTimer: null,
+      intentionalExit: false,
+      pendingSelfNotice: false,
+      onSelfReturn: typeof opts.onSelfReturn === 'function' ? opts.onSelfReturn : null,
       appId: '',
       ids: [],
       seen: false,
@@ -97,11 +102,24 @@ var SamsungHome = (function () {
       } catch (e) {}
     }
 
+    function clearSelfTimer() {
+      if (back.selfTimer) clearTimeout(back.selfTimer);
+      back.selfTimer = null;
+    }
+
     function stop(reason) {
+      clearSelfTimer();
       var hadTimer = !!back.timer;
       if (back.timer) clearInterval(back.timer);
       back.timer = null;
       if (hadTimer && reason) log('info', 'watch-stop', reason + (back.appId ? ' (' + back.appId + ')' : ''));
+    }
+
+    /** Marks an intentional exit (Smart Hub shortcut, TV Settings, Live TV/HDMI, BACK) so lockHome will not pull back. */
+    function allowExit(reason) {
+      back.intentionalExit = true;
+      stop(reason || 'intentional-exit');
+      log('info', 'allow-exit', reason || '');
     }
 
     /** done(true | false) for the first of ids the server knows, done(null) if none, done(undefined) on network error. */
@@ -268,8 +286,43 @@ var SamsungHome = (function () {
       }, 400);
     }
 
+    function onHidden() {
+      if (!supported || !back.on || !lockHome) return;
+      if (back.timer) return;   // watching an external app opened from Free My TV
+      if (back.intentionalExit) {
+        log('info', 'intentional-exit-stay', '');
+        return;
+      }
+      if (back.loopTrippedUntil > now()) {
+        log('warn', 'loop-guard-active', 'home-from-self');
+        return;
+      }
+      clearSelfTimer();
+      log('info', 'self-hidden', 'returning immediately');
+      if (comeBack('home-from-self')) back.pendingSelfNotice = true;
+    }
+
     function onVisible() {
+      back.intentionalExit = false;
+      clearSelfTimer();
       if (back.timer && back.away && !document.hidden) stop('visible');
+      if (back.pendingSelfNotice && !document.hidden) {
+        back.pendingSelfNotice = false;
+        if (back.onSelfReturn) { try { back.onSelfReturn(); } catch (e) {} }
+      }
+    }
+
+    function setOnSelfReturn(fn) {
+      back.onSelfReturn = typeof fn === 'function' ? fn : null;
+    }
+
+    function isLocked() {
+      return supported && back.on && lockHome;
+    }
+
+    function blockBack() {
+      log('info', 'back-blocked', 'staying on Free My TV');
+      if (back.onSelfReturn) { try { back.onSelfReturn(); } catch (e) {} }
     }
 
     function setEnabled(on) {
@@ -286,6 +339,8 @@ var SamsungHome = (function () {
       return {
         supported: supported,
         enabled: back.on,
+        lockHome: lockHome,
+        intentionalExit: back.intentionalExit,
         watching: !!back.timer,
         appId: back.appId,
         ids: back.ids.slice(),
@@ -304,7 +359,12 @@ var SamsungHome = (function () {
     return {
       watch: watch,
       stop: stop,
+      allowExit: allowExit,
+      onHidden: onHidden,
       onVisible: onVisible,
+      setOnSelfReturn: setOnSelfReturn,
+      isLocked: isLocked,
+      blockBack: blockBack,
       setEnabled: setEnabled,
       isWatching: isWatching,
       diagnostics: diagnostics

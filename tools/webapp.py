@@ -15,7 +15,7 @@ import translate  # noqa: E402  (the catalogues and the keys the web app uses)
 
 GENERIC = {'tmdbKey': '', 'tmdbRegion': '', 'latitude': '', 'longitude': '', 'city': '', 'language': 'auto',
            'currency': '', 'temperature': 'auto', 'theme': 'auto', 'showCrypto': True, 'hideAnimation': False, 'kidsPicks': False, 'hideApps': [],
-           'shelfApps': [], 'drawerFirst': False, 'smartHub': False, 'openPicksIn': 'apps', 'clockFormat': 'auto'}
+           'shelfApps': [], 'drawerFirst': False, 'smartHub': False, 'homeLock': False, 'openPicksIn': 'apps', 'clockFormat': 'auto'}
 
 
 def config_from_args(args):
@@ -79,6 +79,9 @@ def read_config(path):
         # Samsung: a Smart Hub button in the drawer, for TVs where Free My TV was made the Home app and the Home key
         # therefore no longer opens Smart Hub.
         'smartHub': values.get('samsung_hub_shortcut', 'false').lower() == 'true',
+        # Samsung (experimental, with samsung_home_button=true): also return when Home is pressed on Free My TV itself,
+        # leaving Smart Hub reachable through the explicit Smart Hub button, TV Settings, or Home Settings > Home button.
+        'homeLock': values.get('samsung_home_lock', 'false').lower() == 'true',
         'openPicksIn': 'nuvio' if values.get('open_picks_in', '').strip().lower() == 'nuvio' else 'apps',
         # 24 or 12 forces the clock; auto follows the language's catalogue.
         'clockFormat': values.get('clock_format', '').strip() if values.get('clock_format', '').strip() in ('24', '12') else 'auto',

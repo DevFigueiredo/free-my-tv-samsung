@@ -43,6 +43,11 @@ O módulo isolado [`web/samsung-home.js`](samsung-home.js) inclui:
 - **Cooldown (`1500 ms`):** Impede chamadas repetidas de `comeBack()` durante transições rápidas.
 - **Circuit breaker anti-loop (`MAX_RETURNS_IN_WINDOW = 3` em `15000 ms`):** Se ocorrerem 3 retornos em menos de 15 segundos, a vigilância é suspensa por 15 segundos (`loop-guard`), evitando loops infinitos de abertura/fechamento.
 - **Parada imediata ao voltar por `BACK`:** Ao detectar `visibilitychange` com retorno à tela do Free My TV, a vigilância é encerrada imediatamente.
+- **Modo `samsung_home_lock=true` (opcional, junto com `samsung_hub_shortcut=true`):**
+  - **Botão `HOME` dentro do próprio Free My TV:** `onHidden()` chama `comeBack('home-from-self')` imediatamente (sem `setTimeout`, evitando o *throttling* de timers em segundo plano do Chromium) e exibe o aviso em vidro (`#toast`): *«Para sair do Free My TV, use o botão Smart Hub na gaveta (↓)»*. *(O Smart Hub ainda pode piscar rapidamente, pois a tecla física HOME é capturada primeiro pelo Tizen OS.)*
+  - **Botão `BACK` na tela principal do Free My TV:** `TV.back()` intercepta a saída **antes** de chamar `.hide()` (zero piscada no Smart Hub) e exibe o mesmo aviso em vidro. Dentro de subtelas do Free My TV e dentro de aplicativos externos (Netflix, YouTube, Globoplay, Prime Video), o `BACK` continua funcionando normalmente.
+  - **Saída intencional:** clicar em **Smart Hub** na gaveta inferior (`↓` → **Atalhos** → último botão à direita), abrir **Configurações da TV**, trocar para **TV ao vivo / HDMI** ou desativar *Home Settings → Botão Home → Tela inicial da TV* libera a saída imediatamente sem puxar de volta.
+- **Apps ocultos da interface (`web/hidden-apps.js`):** oculta na camada de apresentação `E-manual`, `Gaming HUB` (`com.samsung.tv.gaminghub`), `TVDeviceCare`, `2022.SmartTV.Pontus` / `2022.SmartTV.Prontus TVS Lite APP` e `gsl-chrome-app`, mantendo todos instalados e acessíveis pelo sistema Samsung.
 - **Fallback de launcher e logs:** Se `launchAppControl` falhar, tenta `tizen.application.launch(self)`; se ambos falharem, registra `comeback-failed` sem lançar exceções ou entrar em loop. Logs recentes podem ser inspecionados via `TV.homeButtonDiagnostics()`.
 
 ---
@@ -60,6 +65,8 @@ city=Sao Paulo
 language=pt
 currency=BRL
 samsung_home_button=true
+samsung_hub_shortcut=true
+samsung_home_lock=true
 ```
 
 > **Nota:** `tmdb_key` é opcional no arquivo (pode ser digitada depois na própria TV em *Home Settings → TMDB key*). Nunca faça commit de `config.properties` nem de certificados/senhas.
@@ -75,7 +82,27 @@ TVs Samsung 2024 (`QN55LS03D`, Tizen 7+) exigem que o pacote `.wgt` seja assinad
 2. **JDK 17+** instalado e no `PATH` (`java -version`).
 3. **Tizen Studio CLI** (ou pacote CLI oficial da Samsung): `tizen.bat` em `%USERPROFILE%\tizen-studio\tools\ide\bin\tizen.bat` (ou defina a variável `TIZEN_STUDIO`).
 
-### Passo a passo de certificado e build (uma única vez para o certificado)
+### Ambiente já configurado nesta máquina Windows (perfil `free-my-tv-2`)
+
+Nesta máquina, o **Tizen Studio CLI**, o **Certificate Manager** (com **Samsung Certificate Extension**) e o perfil Samsung **`free-my-tv-2`** já estão instalados e registrados em `C:\tizen-studio-data\profile\profiles.xml` (apontando para `%USERPROFILE%\SamsungCertificate\free-my-tv-2\`).
+
+Para recompilar, assinar e instalar futuras alterações sem refazer o certificado:
+
+```powershell
+# 1. Feche o TizenBrew Installer (se estiver aberto) e libere a porta SDB 26101:
+C:\tizen-studio\tools\sdb.exe disconnect <IP_DA_TV>:26101
+
+# 2. Compile e assine com o perfil já configurado:
+cd c:\Projetos\free-my-tv
+python tizen/build.py --sign free-my-tv-2
+
+# 3. Instale na TV (use --uninstall antes caso esteja trocando de certificado):
+python tizen/install.py <IP_DA_TV>
+```
+
+> **Diagnóstico rápido se `--sign free-my-tv-2` falhar no futuro:** execute `C:\tizen-studio\tools\ide\bin\tizen.bat security-profiles list` e confirme que `free-my-tv-2` aparece ativo em `C:\tizen-studio-data\profile\profiles.xml`. Nunca compartilhe ou faça commit de `.p12`, `.pwd`, `profiles.xml`, `config.properties` ou do DUID da TV.
+
+### Passo a passo de certificado e build (caso precise configurar em outro PC)
 1. **Ative o Developer Mode na `QN55LS03D`:**
    - Abra **Apps** na TV → navegue até **Configurações de App** (ícone de engrenagem no Apps) → digite **`1 2 3 4 5`** no controle remoto.
    - Ative **Developer mode**, informe o IP do seu PC Windows em **Host PC IP** e reinicie a TV.

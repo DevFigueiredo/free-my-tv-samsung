@@ -2194,6 +2194,14 @@
   window.addEventListener('resize', fit);
   document.addEventListener('webOSRelaunch', reopened);   // LG: opened again while running
   window.addEventListener('appcontrol', reopened);        // Samsung: the same
+  if (TV.onHomeLockReturn) {
+    TV.onHomeLockReturn(function () {
+      var lang = Prefs.language() === 'auto' ? (navigator.language || '') : Prefs.language();
+      toast(/^pt\b/i.test(lang)
+        ? 'Para sair do Free My TV, use o botão Smart Hub na gaveta (↓)'
+        : 'To leave Free My TV, use the Smart Hub button in the drawer (↓)');
+    });
+  }
   document.addEventListener('visibilitychange', function () {
     // Going behind another app or coming back, the screensaver goes: coming back (Back from Netflix, say, which is no
     // relaunch) shows the home screen, never a screensaver that started while the app was out of sight.

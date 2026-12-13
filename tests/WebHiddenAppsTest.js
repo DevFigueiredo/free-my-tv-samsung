@@ -67,11 +67,15 @@ expect(H.isHidden({id: 'EJZZ9Mr6D2.emanual', title: 'Guia da TV'}), true, '1c. E
 expect(H.isHidden({id: 'com.samsung.tv.devicecare', title: 'Cuidados do Dispositivo'}), true, '1d. com.samsung.tv.devicecare hidden by App ID');
 expect(H.isHidden({id: 'lib-selfdiagframework-tv', title: 'Diagnostico'}), true, '1e. lib-selfdiagframework-tv hidden by App ID');
 expect(H.isHidden({id: '2022.SmartTV.Prontus TVS Lite APP', title: 'Prontus'}), true, '1f. Prontus literal ID hidden');
+expect(H.isHidden({id: '2022.SmartTV.Pontus', title: '2022.SmartTV.Pontus'}), true, '1g. 2022.SmartTV.Pontus hidden');
+expect(H.isHidden({id: 'gsl-chrome-app', title: 'gsl-chrome-app'}), true, '1h. gsl-chrome-app hidden');
 
 // 2. Pattern-based App ID matching for rotated 10-character Samsung prefixes.
 expect(H.isHidden({id: 'AbCd123456.emanual', title: 'Help'}), true, '2a. rotated *.emanual ID hidden');
 expect(H.isHidden({id: 'XyZ9876543.TVDeviceCare', title: 'Maintenance'}), true, '2b. rotated *.TVDeviceCare ID hidden');
 expect(H.isHidden({id: '9AbCdEfGhI.ProntusTVSLite', title: 'TVS'}), true, '2c. rotated *.ProntusTVSLite ID hidden');
+expect(H.isHidden({id: '9AbCdEfGhI.PontusApp', title: '2022.SmartTV.Pontus'}), true, '2d. rotated *.PontusApp ID hidden');
+expect(H.isHidden({id: 'abc123.UnknownGsl', title: 'gsl-chrome-app'}), true, '2e. fallback gsl-chrome-app name hidden');
 
 // 3. Display-name fallbacks (case-insensitive, normalized whitespace).
 expect(H.isHidden({id: 'abc123.UnknownManual', title: '  E-manual  '}), true, '3a. fallback E-manual name');

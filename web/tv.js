@@ -672,14 +672,21 @@ var TV = (function () {
   // Only a build made with samsung_home_button=true has the manifest for it (tizen/build.py); not Tizen 2.
   var homeMod = typeof SamsungHome !== 'undefined' ? SamsungHome : (window.SamsungHome || null);
   var canReturn = samsung && !tizen2 && (window.CONFIG || {}).homeButton === true && !!homeMod && typeof homeMod.create === 'function';
-  var homeWatcher = canReturn ? homeMod.create({selfId: self, supported: true, now: (window.CONFIG || {}).homeNow}) : null;
+  var homeWatcher = canReturn ? homeMod.create({
+    selfId: self,
+    supported: true,
+    lockHome: (window.CONFIG || {}).homeLock === true,
+    now: (window.CONFIG || {}).homeNow
+  }) : null;
 
   function stopWatch(reason) { if (homeWatcher) homeWatcher.stop(reason); }
+  function allowHomeExit(reason) { if (homeWatcher) homeWatcher.allowExit(reason); }
   function watchBack(id) { if (homeWatcher) homeWatcher.watch(id); }
 
   if (homeWatcher && typeof document !== 'undefined' && document && document.addEventListener) {
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) homeWatcher.onVisible();
+      if (document.hidden) homeWatcher.onHidden();
+      else homeWatcher.onVisible();
     });
   }
 
@@ -707,6 +714,7 @@ var TV = (function () {
     /** Samsung: Home pressed in an app opened from here can bring Free My TV back (Home Settings > Home button). */
     canReturnHome: canReturn,
     returnHome: function (on) { if (homeWatcher) homeWatcher.setEnabled(on); },
+    onHomeLockReturn: function (fn) { if (homeWatcher) homeWatcher.setOnSelfReturn(fn); },
     homeButtonDiagnostics: function () { return homeWatcher ? homeWatcher.diagnostics() : null; },
 
     /** Samsung, a build made with samsung_hub_shortcut=true: the drawer has a Smart Hub button. */
@@ -714,7 +722,7 @@ var TV = (function () {
     /** Opens Samsung's own home screen; done(ok). Never watched for the Home button (watchBack): Free My TV would come
      *  back over whatever the person opens from Smart Hub. */
     smartHub: function (done) {
-      stopWatch('smart-hub');
+      allowHomeExit('smart-hub');
       if (samsung) samsungLaunch(SAMSUNG_HUB, done);
       else if (done) done(false);
     },
@@ -778,9 +786,9 @@ var TV = (function () {
     /** Opens an app (or an input); done(ok). */
     launch: function (id, params, done) {
       if (samsung) {
-        stopWatch('launch');
-        if (id.indexOf('source:') === 0) samsungSource(id, done);
+        if (id.indexOf('source:') === 0) { allowHomeExit('source'); samsungSource(id, done); }
         else {
+          stopWatch('launch');
           var opened = function (ok) { if (ok) watchBack(id); if (done) done(ok); };
           if (params && params.link) samsungDeepLink(id, params.service, params.link, opened);
           else samsungLaunch(id, opened);
@@ -835,7 +843,7 @@ var TV = (function () {
 
     /** The TV's own settings; done(ok). */
     settings: function (done) {
-      if (samsung) samsungSettings(done);
+      if (samsung) { allowHomeExit('settings'); samsungSettings(done); }
       else this.launch('com.palm.app.settings', null, done);
     },
 
@@ -845,9 +853,14 @@ var TV = (function () {
     /** LG: keeps the TV's screensaver away while ours will take over (`hold` says when). */
     holdScreenSaver: holdScreenSaver,
 
-    /** Back on the first screen: back to wherever the person came from. */
+    /** Back on the first screen: back to wherever the person came from (or stay with notice when homeLock is active). */
     back: function () {
       if (samsung) {
+        if (homeWatcher && homeWatcher.isLocked()) {
+          homeWatcher.blockBack();
+          return;
+        }
+        allowHomeExit('back');
         try { window.tizen.application.getCurrentApplication().hide(); } catch (e) {}
         return;
       }

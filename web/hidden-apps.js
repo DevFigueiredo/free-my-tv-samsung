@@ -26,16 +26,23 @@ var HiddenApps = (function () {
     'com.samsung.tv.devicecare',
     'lib-selfdiagframework-tv',
 
-    // 2022.SmartTV.Prontus TVS Lite APP (add the TV's exact 10-char Tizen App ID here if obtained via vd_applist)
-    '2022.SmartTV.Prontus TVS Lite APP'
+    // 2022.SmartTV.Pontus / Prontus TVS Lite APP
+    '2022.SmartTV.Pontus',
+    '2022.SmartTV.Pontus TVS Lite APP',
+    '2022.SmartTV.Prontus TVS Lite APP',
+
+    // Samsung internal Chrome/GSL app
+    'gsl-chrome-app'
   ];
 
   // Patterns matching Samsung's rotated 10-character package prefixes across TV years/regions.
   var HIDDEN_APP_ID_PATTERNS = [
     /(?:^|\.)emanual$/i,
     /(?:^|\.)tvdevicecare$/i,
+    /pontus/i,
     /prontus/i,
-    /tvs[\s._-]*lite/i
+    /tvs[\s._-]*lite/i,
+    /gsl-chrome-app/i
   ];
 
   // Normalized exact display-name fallbacks for unlisted package prefixes.
@@ -44,7 +51,10 @@ var HiddenApps = (function () {
     'emanual',
     'gaming hub',
     'tvdevicecare',
-    '2022.smarttv.prontus tvs lite app'
+    '2022.smarttv.pontus',
+    '2022.smarttv.pontus tvs lite app',
+    '2022.smarttv.prontus tvs lite app',
+    'gsl-chrome-app'
   ];
 
   function normalize(s) {
