@@ -1,0 +1,55 @@
+name: Release Samsung Tizen
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.0.0-samsung-1)'
+        required: true
+        default: 'v2.0.0-samsung-1'
+
+permissions:
+  contents: write
+
+jobs:
+  release-tizen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run Tizen & Web tests
+        run: |
+          python3 tests/TizenBuildTest.py
+          node tests/WebHomeButtonTest.js
+          node tests/SamsungHomeModuleTest.js
+          node tests/WebHiddenAppsTest.js
+
+      - name: Build FreeMyTV-tizen.wgt (Samsung Home button enabled)
+        run: |
+          cat > "$RUNNER_TEMP/release.properties" <<'EOF'
+          tmdb_region=BR
+          latitude=-23.5505
+          longitude=-46.6333
+          city=Sao Paulo
+          language=pt
+          currency=BRL
+          temperature=C
+          samsung_home_button=true
+          EOF
+          python3 tizen/build.py --config "$RUNNER_TEMP/release.properties"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" FreeMyTV-tizen.wgt --clobber
+          else
+            gh release create "$TAG_NAME" FreeMyTV-tizen.wgt \
+              --title "Free My TV Samsung ($TAG_NAME)" \
+              --notes "Experimental Samsung Tizen build with samsung_home_button=true and hidden system apps filter."
+          fi
